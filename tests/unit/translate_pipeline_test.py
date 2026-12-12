@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from scribae.translate.markdown_segmenter import MarkdownSegmenter, ProtectedText
 from scribae.translate.model_registry import ModelRegistry, ModelSpec
 from scribae.translate.mt import MTTranslator
@@ -42,7 +44,8 @@ def test_pipeline_preserves_code_links_and_placeholders() -> None:
     segmenter = MarkdownSegmenter()
     pipeline = TranslationPipeline(registry=registry, mt=mt, postedit=posteditor, segmenter=segmenter)
 
-    text = "Hello `code` world [link](https://example.com) and {placeholder}\n\n```\nHello code\n```"
+    example = "````md\n```\nHello code\n```\n````"
+    text = "Hello `code` world [link](https://example.com) and {placeholder}\n\n" + example
     cfg = TranslationConfig(source_lang="en", target_lang="de", tone=ToneProfile())
 
     result = pipeline.translate(text, cfg)
@@ -51,7 +54,31 @@ def test_pipeline_preserves_code_links_and_placeholders() -> None:
     assert "[link](https://example.com)" in result
     assert "{placeholder}" in result
     assert "Hallo" in result.splitlines()[0]
-    assert "Hello code" in result.splitlines()[-2]
+    assert example in result
+
+
+@pytest.mark.parametrize(
+    "protected",
+    [
+        "---\ntitle: Hello\n----  ",
+        r"[link](https://example.org/a\)Hello)",
+        "  ```example```\n\n```\nHello code\n```",
+        "- ~~~python\n  print('Hello')\n  ~~~",
+    ],
+)
+def test_pipeline_translates_only_prose_after_markdown(protected: str) -> None:
+    registry = ModelRegistry(specs=[])
+    pipeline = TranslationPipeline(registry=registry, mt=StubMT(registry), postedit=LLMPostEditor(create_agent=False))
+    cfg = TranslationConfig(source_lang="en", target_lang="de", tone=ToneProfile(), postedit_enabled=False)
+    assert pipeline.translate(protected + "\n\nHello reader", cfg) == protected + "\n\nHallo reader"
+
+
+def test_pipeline_translates_paragraph_between_thematic_breaks() -> None:
+    registry = ModelRegistry(specs=[])
+    pipeline = TranslationPipeline(registry=registry, mt=StubMT(registry), postedit=LLMPostEditor(create_agent=False))
+    cfg = TranslationConfig(source_lang="en", target_lang="de", tone=ToneProfile(), postedit_enabled=False)
+    text = "----\n\nHello reader.\n\n----\n\nHello again."
+    assert pipeline.translate(text, cfg) == "----\n\nHallo reader.\n\n----\n\nHallo again."
 
 
 def test_routing_direct_pivot_and_fallback() -> None:
@@ -245,8 +272,8 @@ def test_prefetch_shows_pytorch_error_not_huggingface_message() -> None:
                 "`uv sync --extra translation` (or "
                 "`uv sync --extra translation --index pytorch-cpu` for CPU-only). "
                 "If you installed Scribae via uvx or pipx, add the extra with "
-                "`uvx --from \"scribae[translation]\" scribae` or "
-                "`pipx inject scribae \"scribae[translation]\"`."
+                '`uvx --from "scribae[translation]" scribae` or '
+                '`pipx inject scribae "scribae[translation]"`.'
             )
 
     registry = ModelRegistry()

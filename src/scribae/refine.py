@@ -5,7 +5,7 @@ import json
 import logging
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 
@@ -14,7 +14,7 @@ from pydantic_ai import Agent
 from pydantic_ai.settings import ModelSettings
 
 from .brief import SeoBrief
-from .common import Reporter, report, slugify
+from .common import Reporter, markdown_lines, report, sanitize_section, slugify
 from .io_utils import NoteDetails, load_note
 from .language import (
     LanguageMismatchError,
@@ -28,6 +28,7 @@ from .prompts.refine import SYSTEM_PROMPT, build_changelog_prompt, build_user_pr
 from .snippets import SnippetSelection, build_snippet_block
 
 logger = logging.getLogger(__name__)
+
 
 class RefiningError(Exception):
     """Base class for refine command failures."""
@@ -220,7 +221,7 @@ def render_dry_run_prompt(
     prompt, _ = build_prompt_for_section(
         context,
         section=first,
-        draft_body=_find_draft_body(draft, index=first.index),
+        draft_body=first.body,
         evidence_mode=evidence_mode,
         intensity=intensity,
         apply_feedback=apply_feedback,
@@ -258,31 +259,17 @@ def refine_draft(
             raise RefiningFileError(f"Unable to create prompt directory: {exc}") from exc
 
     selected_sections = _select_sections(refined_sections, section_range=section_range)
-    selected_indexes = {section.index for section in selected_sections}
-
-    output_sections: list[RefinedSection] = []
+    output_sections: list[DraftSection | RefinedSection] = list(draft.sections)
     refined_titles: list[str] = []
 
     resolved_settings = OpenAISettings.from_env()
     report(reporter, f"Calling model '{model_name}' via {resolved_settings.base_url}")
 
-    for section in refined_sections:
-        draft_body = _find_draft_body(draft, index=section.index)
-        if section.index not in selected_indexes:
-            output_sections.append(
-                RefinedSection(
-                    index=section.index,
-                    title=section.title,
-                    heading=section.heading,
-                    body=draft_body,
-                )
-            )
-            continue
-
+    for section in selected_sections:
         prompt, snippets = build_prompt_for_section(
             context,
             section=section,
-            draft_body=draft_body,
+            draft_body=section.body,
             evidence_mode=evidence_mode,
             intensity=intensity,
             apply_feedback=apply_feedback,
@@ -308,21 +295,13 @@ def refine_draft(
             except LanguageResolutionError as exc:
                 raise RefiningValidationError(str(exc)) from exc
 
-        cleaned_body = _sanitize_section(str(body))
-        output_sections.append(
-            RefinedSection(
-                index=section.index,
-                title=section.title,
-                heading=section.heading,
-                body=cleaned_body,
-            )
-        )
+        cleaned_body = sanitize_section(str(body))
+        output_sections[section.index - 1] = replace(section, body=cleaned_body)
         refined_titles.append(section.title)
 
         if save_prompt_dir is not None:
             _save_section_artifacts(save_prompt_dir, section, prompt, cleaned_body)
 
-    output_sections.extend(_append_unmapped_sections(draft, start_index=len(refined_sections)))
     markdown = assemble_markdown(draft.preamble, output_sections)
 
     changelog_text = None
@@ -357,17 +336,12 @@ def parse_section_range(value: str) -> tuple[int, int]:
 
 def parse_draft(text: str) -> DraftDocument:
     """Parse a Markdown draft into sections split by level-2 headings."""
-    lines = text.splitlines()
     preamble_lines: list[str] = []
     sections: list[DraftSection] = []
     current_heading: str | None = None
     current_lines: list[str] = []
-    in_code_fence = False
 
-    for line in lines:
-        stripped = line.strip()
-        if stripped.startswith("```"):
-            in_code_fence = not in_code_fence
+    for line, in_code_fence in markdown_lines(text):
         if not in_code_fence and line.startswith("## "):
             if current_heading is None:
                 preamble_lines = current_lines
@@ -387,13 +361,13 @@ def parse_draft(text: str) -> DraftDocument:
     return DraftDocument(preamble=preamble, sections=sections)
 
 
-def assemble_markdown(preamble: str, sections: Sequence[RefinedSection]) -> str:
+def assemble_markdown(preamble: str, sections: Sequence[DraftSection | RefinedSection]) -> str:
     """Assemble refined Markdown with the original preamble."""
     blocks: list[str] = []
     if preamble.strip():
         blocks.append(preamble.rstrip())
     for section in sections:
-        body = section.body.strip()
+        body = section.body.strip("\n")
         block = f"{section.heading}\n\n{body}".rstrip()
         blocks.append(block)
     return "\n\n".join(blocks).strip() + "\n"
@@ -537,26 +511,6 @@ def _select_sections(
     return [section for section in sections if start <= section.index <= end]
 
 
-def _append_unmapped_sections(draft: DraftDocument, *, start_index: int) -> list[RefinedSection]:
-    extra_sections: list[RefinedSection] = []
-    for offset, section in enumerate(draft.sections[start_index:], start=start_index + 1):
-        extra_sections.append(
-            RefinedSection(
-                index=offset,
-                title=section.title,
-                heading=section.heading,
-                body=section.body,
-            )
-        )
-    return extra_sections
-
-
-def _find_draft_body(draft: DraftDocument, *, index: int) -> str:
-    if index <= 0 or index > len(draft.sections):
-        return ""
-    return draft.sections[index - 1].body
-
-
 def _build_section(heading: str, lines: Sequence[str]) -> DraftSection:
     title, anchor = _parse_heading(heading)
     body = "\n".join(lines).rstrip()
@@ -595,7 +549,7 @@ def _invoke_model(
     async def _call() -> str:
         run = await agent.run(prompt)
         output = getattr(run, "output", "")
-        return str(output).strip()
+        return str(output).strip("\n")
 
     try:
         return asyncio.run(asyncio.wait_for(_call(), LLM_TIMEOUT_SECONDS))
@@ -605,23 +559,6 @@ def _invoke_model(
         raise
     except Exception as exc:  # pragma: no cover - surfaced to CLI
         raise RefiningLLMError(f"LLM request failed: {exc}") from exc
-
-
-def _sanitize_section(body: str) -> str:
-    text = body.strip()
-    lines = text.splitlines()
-    cleaned_lines: list[str] = []
-    heading_dropped = False
-    for line in lines:
-        stripped = line.strip()
-        if stripped.startswith("#") and not heading_dropped:
-            heading_dropped = True
-            stripped = stripped.lstrip("#").strip()
-            if not stripped:
-                continue
-        cleaned_lines.append(stripped)
-    cleaned = "\n".join(cleaned_lines).strip()
-    return cleaned or "(no content generated)"
 
 
 def _save_section_artifacts(directory: Path, section: RefinedSection, prompt: str, response: str) -> None:

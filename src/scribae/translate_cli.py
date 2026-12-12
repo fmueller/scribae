@@ -337,7 +337,11 @@ def translate(
         reporter=reporter,
     )
 
-    translated = pipeline.translate(text, cfg)
+    try:
+        translated = pipeline.translate(text, cfg)
+    except RuntimeError as exc:
+        typer.secho(str(exc), err=True, fg=typer.colors.RED)
+        raise typer.Exit(4) from exc
     if output_path:
         output_path.write_text(translated, encoding="utf-8")
         echo_info(f"Wrote translation to {output_path}")

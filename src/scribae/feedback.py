@@ -17,7 +17,7 @@ from pydantic_ai import Agent, NativeOutput, UnexpectedModelBehavior
 from pydantic_ai.settings import ModelSettings
 
 from .brief import SeoBrief
-from .common import report
+from .common import markdown_lines, report
 from .io_utils import NoteDetails, Reporter, load_note, truncate
 from .language import LanguageMismatchError, LanguageResolutionError, ensure_language_output, resolve_output_language
 from .llm import LLM_OUTPUT_RETRIES, LLM_TIMEOUT_SECONDS, OpenAISettings, apply_optional_settings, make_model
@@ -660,11 +660,11 @@ def _split_body_sections(body: str) -> list[BodySection]:
         if current_heading is None and not current_lines:
             return
         heading = current_heading or "Body"
-        content = "\n".join(current_lines).strip()
+        content = "\n".join(current_lines).strip("\n")
         sections.append(BodySection(heading=heading, content=content, index=len(sections) + 1))
 
-    for line in body.splitlines():
-        match = heading_pattern.match(line.strip())
+    for line, in_code_fence in markdown_lines(body):
+        match = None if in_code_fence else heading_pattern.match(line.strip())
         if match:
             _flush()
             current_heading = match.group(2).strip() or "Untitled"

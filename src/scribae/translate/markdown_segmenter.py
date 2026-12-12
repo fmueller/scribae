@@ -4,6 +4,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..common import markdown_lines
+
 
 @dataclass
 class TextBlock:
@@ -31,8 +33,10 @@ class ProtectedText:
 class MarkdownSegmenter:
     """Lightweight markdown segmenter with protection helpers."""
 
+    LINK_TARGET = r"\]\((?:\\.|[^()\\\n]|\((?:\\.|[^()\\\n])*\))*\)"
     DEFAULT_PATTERNS = [
         r"`[^`]+`",  # inline code
+        LINK_TARGET,
         r"\{[^{}]+\}",  # placeholders
         r"\{\{[^{}]+\}\}",
         r":[a-z0-9_-]+:",
@@ -46,23 +50,20 @@ class MarkdownSegmenter:
         """Split markdown text into blocks while preserving structure."""
         remaining = text
         blocks: list[TextBlock] = []
-        frontmatter_match = re.match(r"^---\n(.+?)\n---\n?", remaining, flags=re.DOTALL)
+        frontmatter_match = re.match(r"^---\n(.+?)\n-{3,}[ \t]*(?:\n|$)", remaining, flags=re.DOTALL)
         if frontmatter_match:
             fm_text = frontmatter_match.group(0)
             fm_body = frontmatter_match.group(1)
-            blocks.append(TextBlock(kind="frontmatter", text=fm_text, meta={"body": fm_body}))
+            blocks.append(TextBlock(kind="frontmatter", text=fm_text.rstrip("\n"), meta={"body": fm_body}))
             remaining = remaining[len(fm_text) :]
 
         blocks.extend(self._segment_body(remaining))
         return blocks
 
     def _segment_body(self, text: str) -> list[TextBlock]:
-        lines = text.splitlines()
         blocks: list[TextBlock] = []
         buffer: list[str] = []
         current_kind = "paragraph"
-        in_code = False
-        fence = ""
 
         def _flush() -> None:
             nonlocal buffer, current_kind
@@ -71,29 +72,15 @@ class MarkdownSegmenter:
             buffer = []
             current_kind = "paragraph"
 
-        for line in lines:
-            fence_match = re.match(r"^(```|~~~)", line)
-            if fence_match:
-                marker = fence_match.group(1)
-                if in_code and marker == fence:
-                    buffer.append(line)
-                    _flush()
-                    in_code = False
-                    fence = ""
-                    continue
-                if in_code:
-                    buffer.append(line)
-                    continue
-                _flush()
-                in_code = True
-                fence = marker
-                current_kind = "code_block"
-                buffer.append(line)
-                continue
-
+        for line, in_code in markdown_lines(text):
             if in_code:
+                if current_kind != "code_block":
+                    _flush()
+                    current_kind = "code_block"
                 buffer.append(line)
                 continue
+            if current_kind == "code_block":
+                _flush()
 
             if line.startswith("#"):
                 _flush()
@@ -139,7 +126,8 @@ class MarkdownSegmenter:
         return ProtectedText(text=replaced, placeholders=placeholders)
 
     def extract_links(self, text: str) -> list[str]:
-        return re.findall(r"https?://[^\s\])>]+", text)
+        targets = re.findall(r"\[[^\]\n]*(" + self.LINK_TARGET + r")", text)
+        return targets + re.findall(r"https?://[^\s\])>]+", text)
 
     def extract_numbers(self, text: str) -> list[str]:
         return re.findall(r"\d+(?:[.,:/-]\d+)*", text)

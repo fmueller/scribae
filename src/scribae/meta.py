@@ -337,9 +337,32 @@ def save_prompt_artifacts(
     return prompt_path, response_path
 
 
+def _split_body(source: str) -> tuple[dict[str, Any], str]:
+    # Post.content strips indentation. Split with the same handlers but retain the Markdown for in-place writes.
+    raw = source.lstrip()
+    text = raw.replace("\r\n", "\n")
+    handler = frontmatter.detect_format(text, frontmatter.handlers)
+    if handler is None:
+        return {}, source
+    try:
+        header, content = handler.split(text)
+    except ValueError:
+        return {}, source
+    metadata = handler.load(header)
+    if not isinstance(metadata, dict):
+        # Two thematic breaks can enclose ordinary prose rather than YAML fields.
+        return {}, source
+    content = content.lstrip("\n")
+    if content and raw != text:
+        body_line = text.count("\n") - content.count("\n")
+        content = raw.split("\n", body_line)[-1]
+    return metadata, content
+
+
 def _load_body(body_path: Path, *, max_chars: int) -> BodyDocument:
     try:
-        post = frontmatter.load(body_path)
+        source = body_path.read_bytes().decode("utf-8")
+        metadata, content = _split_body(source)
     except FileNotFoundError as exc:
         raise MetaFileError(f"Body file not found: {body_path}") from exc
     except OSError as exc:  # pragma: no cover - surfaced by CLI
@@ -347,9 +370,7 @@ def _load_body(body_path: Path, *, max_chars: int) -> BodyDocument:
     except (yaml.YAMLError, TypeError, ValueError) as exc:  # pragma: no cover - parsing errors
         raise MetaFileError(f"Unable to parse body {body_path}: {exc}") from exc
 
-    metadata = dict(post.metadata or {})
-    content = post.content.strip()
-    excerpt, truncated = truncate(content, max_chars)
+    excerpt, truncated = truncate(content.strip(), max_chars)
     reading_time = _estimate_reading_time(content)
     return BodyDocument(
         path=body_path,

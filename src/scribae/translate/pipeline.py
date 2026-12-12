@@ -216,14 +216,15 @@ class TranslationPipeline:
                 backend=cfg.mt_backend,
             )
             mt_restored = protected.restore(mt_output)
-            self._validate_stage(
+            if not self._validate_stage(
                 block.text,
                 mt_output,
                 mt_restored,
                 protected,
                 stage="mt_retry",
                 block_index=block_index,
-            )
+            ):
+                raise RuntimeError(f"MT validation failed for block {block_index + 1} after retry.")
 
         candidate_tokens = mt_output
         if cfg.postedit_enabled:
@@ -358,19 +359,14 @@ class TranslationPipeline:
         stage: str,
         block_index: int,
     ) -> bool:
-        placeholders_ok = all(token in candidate_with_tokens for token in protected.placeholders)
-        numbers_ok = self._numbers_match(source_text, restored)
-        urls_ok = self._links_match(source_text, restored)
-
-        report = {
-            "stage": stage,
-            "block_index": block_index,
-            "placeholders_ok": placeholders_ok,
-            "numbers_ok": numbers_ok,
-            "urls_ok": urls_ok,
+        checks = {
+            "nonempty": bool(restored.strip()),
+            "placeholders_ok": all(candidate_with_tokens.count(token) == 1 for token in protected.placeholders),
+            "numbers_ok": self._numbers_match(source_text, restored),
+            "urls_ok": self._links_match(source_text, restored),
         }
-        self._debug(**report, restored=restored, candidate=candidate_with_tokens)
-        return placeholders_ok and numbers_ok and urls_ok
+        self._debug(stage=stage, block_index=block_index, **checks, restored=restored, candidate=candidate_with_tokens)
+        return all(checks.values())
 
     def _numbers_match(self, source_text: str, translated: str) -> bool:
         return sorted(self.segmenter.extract_numbers(source_text)) == sorted(self.segmenter.extract_numbers(translated))

@@ -193,6 +193,59 @@ def test_meta_frontmatter_output_yaml(
     assert "tags" in data
 
 
+def test_meta_in_place_preserves_full_body(tmp_path: Path) -> None:
+    draft = tmp_path / "draft.md"
+    original = "    print('indented code')\n\nA long English paragraph beyond the excerpt.  \nNext line.\n"
+    draft.write_text(original)
+    args = ["meta", "--body", str(draft), "--overwrite", "none", "--format", "frontmatter", "--max-chars", "8"]
+    for _ in range(2):
+        result = runner.invoke(app, [*args, "--out", str(draft)])
+        assert result.exit_code == 0, result.output
+        assert draft.read_text().startswith("---\n")
+        assert draft.read_text().endswith("\n\n" + original)
+
+
+@pytest.mark.parametrize("opening", ["---\r\nFirst line.\r\n", "---\nAn editorial correction\n---\n\n"])
+def test_meta_keeps_thematic_breaks(tmp_path: Path, opening: str) -> None:
+    draft = tmp_path / "draft.md"
+    original = (opening + "Keep this paragraph.\r\n").encode()
+    draft.write_bytes(original)
+    args = ["meta", "--body", str(draft), "--overwrite", "none", "--format", "frontmatter", "--out", str(draft)]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert draft.read_bytes().endswith(original)
+
+
+@pytest.mark.parametrize(
+    "header", ["---\ntitle: Night desk\neditor: Jo\n---", '{\r\n"title": "Night desk", "editor": "Jo"\r\n}\r']
+)
+def test_meta_recognizes_header_after_blank_line(tmp_path: Path, header: str) -> None:
+    draft = tmp_path / "draft.md"
+    draft.write_bytes(f"\n{header}\n\nOnly this text belongs in the summary.\r\n".encode())
+    args = ["meta", "--body", str(draft), "--overwrite", "none", "--format", "frontmatter", "--out", str(draft)]
+    for _ in range(2):
+        result = runner.invoke(app, args)
+        assert result.exit_code == 0, result.output
+        text = draft.read_text()
+        assert text.count("editor: Jo") == 1
+        assert "summary: Only this text belongs in the summary." in text
+        assert draft.read_bytes().endswith(b"summary.\r\n")
+
+
+@pytest.mark.parametrize(("fmt", "sidecar"), [("json", False), ("both", False), ("both", True)])
+def test_meta_rejects_json_over_body(tmp_path: Path, fmt: str, sidecar: bool) -> None:
+    draft = tmp_path / "draft.md"
+    draft.write_text("Keep this draft intact.")
+    alias = tmp_path / "alias.json"
+    header = alias.with_suffix(".json.frontmatter.yaml")
+    (header if sidecar else alias).hardlink_to(draft)
+    args = ["meta", "--body", str(draft), "--overwrite", "none", "--format", fmt, "--out", str(alias)]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 2, result.output
+    assert draft.read_text() == "Keep this draft intact."
+    assert not (alias if sidecar else header).exists()
+
+
 def test_meta_dry_run_prints_prompt(body_without_frontmatter: Path, brief_path: Path) -> None:
     result = runner.invoke(
         app,

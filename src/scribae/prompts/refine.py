@@ -101,7 +101,7 @@ def build_user_prompt(
         search_intent=brief.search_intent,
         primary_keyword=brief.primary_keyword,
         secondary_keywords=", ".join(brief.secondary_keywords) if brief.secondary_keywords else "none",
-        draft_body=draft_body.strip() or "(empty draft section)",
+        draft_body=draft_body.strip("\n") or "(empty draft section)",
         source_label=source_label,
         note_snippets=snippets_block,
         feedback_block=feedback_block,
@@ -161,7 +161,7 @@ def _format_evidence_rule(mode: Any) -> str:
     if mode_value == "off":
         return "- Evidence citations are optional."
     if mode_value == "required":
-        return "- Evidence is required; if missing write exactly: \"(no supporting evidence in the note)\"."
+        return '- Evidence is required; if missing write exactly: "(no supporting evidence in the note)".'
     return "- Prefer citing supporting evidence where available."
 
 

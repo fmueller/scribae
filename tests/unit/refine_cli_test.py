@@ -45,13 +45,15 @@ class RecordingLLM:
         seed: int | None = None,
     ) -> str:
         self.prompts.append(prompt)
-        self.calls.append({
-            "prompt": prompt,
-            "model_name": model_name,
-            "temperature": temperature,
-            "top_p": top_p,
-            "seed": seed,
-        })
+        self.calls.append(
+            {
+                "prompt": prompt,
+                "model_name": model_name,
+                "temperature": temperature,
+                "top_p": top_p,
+                "seed": seed,
+            }
+        )
         if "Summarize the refinements applied to the draft." in prompt:
             return "- Tightened phrasing.\n- Applied feedback items."
         section_title = ""
@@ -129,13 +131,18 @@ def test_section_range_only_refines_subset(
     draft_path: Path,
     brief_path: Path,
     note_path: Path,
+    tmp_path: Path,
 ) -> None:
+    example = "~~~md\n## Example heading\n~~~"
+    edited = tmp_path / "edited.md"
+    text = draft_path.read_text().replace("## Logging", f"{example}\n\n## Logging")
+    edited.write_text(text.replace("Metrics track", "    print(queue)\n\nMetrics track"))
     result = runner.invoke(
         app,
         [
             "refine",
             "--in",
-            str(draft_path),
+            str(edited),
             "--brief",
             str(brief_path),
             "--note",
@@ -147,6 +154,8 @@ def test_section_range_only_refines_subset(
 
     assert result.exit_code == 0, result.stderr
     body = result.stdout.strip()
+    assert example in body
+    assert "    print(queue)" in body
     assert "Logging Foundations refined." in body
     assert "Tracing Distributed Services refined." in body
     assert "Observability helps engineering teams understand how services behave." in body

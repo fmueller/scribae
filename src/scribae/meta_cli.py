@@ -9,6 +9,7 @@ from .llm import DEFAULT_MODEL_NAME
 from .logging_config import setup_logging
 from .meta import (
     ArticleMeta,
+    BodyDocument,
     MetaBriefError,
     MetaError,
     MetaFileError,
@@ -127,7 +128,7 @@ def meta_command(
         "--out",
         "-o",
         resolve_path=True,
-        help="Write output to this file (required).",
+        help="Write metadata here. Use --format frontmatter with the body path to update Markdown in place.",
     ),
 ) -> None:
     """CLI handler for `scribae meta`."""
@@ -143,6 +144,13 @@ def meta_command(
 
     if not dry_run and out is None:
         raise typer.BadParameter("Choose an output destination with --out.", param_hint="--out")
+
+    if not dry_run and out is not None and fmt != OutputFormat.FRONTMATTER and body.exists():
+        destinations = [out]
+        if fmt == OutputFormat.BOTH:
+            destinations.append(_sidecar_path(out))
+        if any(path.exists() and path.samefile(body) for path in destinations):
+            raise typer.BadParameter("Use --format frontmatter to update the body in place.", param_hint="--out")
 
     if project:
         try:
@@ -229,7 +237,11 @@ def meta_command(
             typer.secho(f"Unable to save prompt artifacts: {exc}", err=True, fg=typer.colors.RED)
             raise typer.Exit(3) from exc
 
-    _write_outputs(meta, fmt=fmt, out=out, original_frontmatter=context.body.frontmatter, overwrite=overwrite_mode)
+    _write_outputs(meta, fmt=fmt, out=out, body=context.body, overwrite=overwrite_mode)
+
+
+def _sidecar_path(out: Path) -> Path:
+    return out.with_suffix(out.suffix + ".frontmatter.yaml")
 
 
 def _write_outputs(
@@ -237,7 +249,7 @@ def _write_outputs(
     fmt: OutputFormat,
     out: Path | None,
     *,
-    original_frontmatter: dict[str, object],
+    body: BodyDocument,
     overwrite: OverwriteMode,
 ) -> None:
     assert out is not None  # guarded by caller
@@ -251,10 +263,12 @@ def _write_outputs(
     if fmt in (OutputFormat.FRONTMATTER, OutputFormat.BOTH):
         frontmatter_text, _ = render_frontmatter(
             meta,
-            original_frontmatter,
+            body.frontmatter,
             overwrite=overwrite,
         )
-        path = out if fmt == OutputFormat.FRONTMATTER else out.with_suffix(out.suffix + ".frontmatter.yaml")
+        path = out if fmt == OutputFormat.FRONTMATTER else _sidecar_path(out)
+        if path.exists() and path.samefile(body.path):
+            frontmatter_text += "\n" + body.content
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(frontmatter_text, encoding="utf-8")
         echo_info(f"Wrote frontmatter to {path}")

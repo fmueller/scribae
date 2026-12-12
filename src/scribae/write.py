@@ -15,7 +15,7 @@ from pydantic_ai import Agent
 from pydantic_ai.settings import ModelSettings
 
 from .brief import SeoBrief
-from .common import report, slugify
+from .common import report, sanitize_section, slugify
 from .io_utils import NoteDetails, Reporter, load_note
 from .language import (
     LanguageMismatchError,
@@ -274,7 +274,7 @@ def generate_article(
                 raise WritingValidationError(str(exc)) from exc
             except LanguageResolutionError as exc:
                 raise WritingValidationError(str(exc)) from exc
-        cleaned_body = _sanitize_section(body)
+        cleaned_body = sanitize_section(body)
         results.append(SectionResult(spec=section, body=cleaned_body))
 
         if save_prompt_dir is not None:
@@ -348,7 +348,7 @@ def _invoke_model(
         run = await agent.run(prompt)
         # pydantic-ai returns AgentRunResult[OutputDataT] with `.output` holding the data
         output = getattr(run, "output", "")
-        return str(output).strip()
+        return str(output).strip("\n")
 
     try:
         return asyncio.run(asyncio.wait_for(_call(), LLM_TIMEOUT_SECONDS))
@@ -358,23 +358,6 @@ def _invoke_model(
         raise
     except Exception as exc:  # pragma: no cover - surfaced to CLI
         raise WritingLLMError(f"LLM request failed: {exc}") from exc
-
-
-def _sanitize_section(body: str) -> str:
-    text = body.strip()
-    lines = text.splitlines()
-    cleaned_lines: list[str] = []
-    heading_dropped = False
-    for line in lines:
-        stripped = line.strip()
-        if stripped.startswith("#") and not heading_dropped:
-            heading_dropped = True
-            stripped = stripped.lstrip("#").strip()
-            if not stripped:
-                continue
-        cleaned_lines.append(stripped)
-    cleaned = "\n".join(cleaned_lines).strip()
-    return cleaned or "(no content generated)"
 
 
 def _build_faq_body(
@@ -422,7 +405,7 @@ def _build_faq_body(
         raise WritingValidationError(str(exc)) from exc
     except LanguageResolutionError as exc:
         raise WritingValidationError(str(exc)) from exc
-    return _sanitize_section(str(body)), prompt
+    return sanitize_section(str(body)), prompt
 
 
 def _render_faq_verbatim(brief: SeoBrief) -> str:
@@ -488,7 +471,7 @@ def _assemble_markdown(sections: Sequence[SectionResult]) -> str:
     blocks: list[str] = []
     for section in sections:
         heading = f"## {section.spec.title}"
-        body = section.body.strip()
+        body = section.body.strip("\n")
         block = f"{heading}\n\n{body}".rstrip()
         blocks.append(block)
     return "\n\n".join(blocks).strip() + "\n"

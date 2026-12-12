@@ -2581,6 +2581,7 @@ source = { editable = "." }
 dependencies = [
     { name = "emoji" },
     { name = "lingua-language-detector" },
+    { name = "markdown-it-py" },
     { name = "pydantic" },
     { name = "pydantic-ai" },
     { name = "python-frontmatter" },
@@ -2613,6 +2614,7 @@ dev = [
 requires-dist = [
     { name = "emoji", specifier = ">=2.15.0" },
     { name = "lingua-language-detector", specifier = ">=2.0.0" },
+    { name = "markdown-it-py", specifier = ">=4.0.0" },
     { name = "pydantic", specifier = ">=2.12.4" },
     { name = "pydantic-ai", specifier = ">=1.12.0" },
     { name = "python-frontmatter", specifier = ">=1.1.0" },

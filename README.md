@@ -225,13 +225,21 @@ scribae write --note notes.md --brief brief.json --evidence required --out draft
 
 ### Metadata generation
 
-Create JSON frontmatter or merge into an existing draft:
+Update a draft in place, or write two separate metadata files:
 
 ```bash
+scribae meta --body draft.md --brief brief.json --format frontmatter --out draft.md
 scribae meta --body draft.md --brief brief.json --format both --out meta.json
 ```
 
-Use `--overwrite` to control how existing fields are preserved.
+The first command keeps the Markdown body. With a different output path,
+`frontmatter` writes only the YAML header. The second command writes `meta.json`
+and `meta.json.frontmatter.yaml`. Neither JSON nor `both` can replace the body.
+
+For YAML, the default `--overwrite missing` fills gaps and keeps existing values.
+Use `none` to skip the model and keep even empty fields, or `all` to replace the
+managed fields. Custom front matter stays in the YAML. JSON contains normalized
+metadata and can include fallback values, such as a title derived from the filename.
 
 ### Translation
 
@@ -284,6 +292,35 @@ uv run ruff check   # Lint
 uv run mypy         # Type check
 uv run pytest       # Run tests
 ```
+
+### Offline editorial walkthrough
+
+After setup, run this from the repository root. Leave `SCRIBAE_REAL_MODEL_TESTS` unset.
+
+```bash
+uv run --offline pytest -q -s tests/integration/editorial_test.py
+```
+
+The test prints its temporary directory and each CLI command. Run the test itself:
+the printed commands use fake OpenAI responses and a local translation double
+only inside pytest. You need no API key, server or model weights.
+
+Follow the [seed library note](tests/fixtures/seed-library.md) through the
+[walkthrough](tests/integration/editorial_test.py). In the printed directory:
+
+1. Compare `ideas.json` and `brief.json` with `draft.md`. The editor retitles the
+   idea, changes the first heading, then corrects the count from 12 to 17 packets.
+2. Read `review.json` and compare `draft.md` with `final.md`. Feedback leaves the
+   draft alone. Refining section 1 adds midnight pickup and keeps section 2's
+   edited heading and anchor. An invalid metadata slug should fail without
+   changing the file. A valid rerun should leave the same bytes.
+3. Compare `final.md` and `final.de.md`. The fake translator changes a few words
+   and tries to change 17 to 70. The retry protects the count. Look for
+   `17 Päckchen`, the original code, both link destinations and the same YAML.
+   Separate failure cases check that corrupt retries leave an earlier translation intact.
+
+This checks file handoffs and validation, not translation quality. The walkthrough
+uses `--no-postedit`; review real model edits before reusing a draft.
 
 ## License
 
