@@ -44,6 +44,50 @@ def test_translates_a_batch_with_a_real_marian_model() -> None:
     assert output == ["Die Katze sitzt auf der Matte.", "Guten Morgen, Welt."]
 
 
+def test_bounded_batches_match_one_block_at_a_time() -> None:
+    # Uneven lengths make padding differ between batch sizes; five blocks in batches of two
+    # leave a partial final batch, so order across batch boundaries is checked too.
+    texts = [
+        "The cat sits on the mat.",
+        "Good morning, world.",
+        "Rain is expected tomorrow in the north of the country.",
+        "Thank you.",
+        "Please close the window before you leave the office.",
+    ]
+    registry = ModelRegistry(specs=[MARIAN_EN_DE])
+    single = MTTranslator(registry, device="cpu", batch_size=1)
+    expected = [single.translate_blocks([text], "en", "de")[0] for text in texts]
+
+    output = MTTranslator(registry, device="cpu", batch_size=2).translate_blocks(texts, "en", "de")
+
+    assert output == expected
+    assert output[0] == "Die Katze sitzt auf der Matte."
+
+
+def test_translates_a_batch_with_the_real_nllb_fallback() -> None:
+    # Three blocks in batches of two cross a batch boundary on the multilingual path, where the
+    # source language is set on the shared tokenizer and the target is forced per batch.
+    mt = MTTranslator(ModelRegistry(specs=[]), device="cpu", batch_size=2)
+
+    output = mt.translate_blocks(
+        [
+            "The cat sits on the mat.",
+            "Good morning, world.",
+            "Rain is expected tomorrow in the north of the country.",
+        ],
+        "en",
+        "de",
+        allow_pivot=False,
+        backend="nllb_only",
+    )
+
+    assert output == [
+        "Die Katze sitzt auf der Matte.",
+        "Guten Morgen, Welt.",
+        "Morgen wird im Norden des Landes Regen erwartet.",
+    ]
+
+
 def test_rejects_a_block_longer_than_the_model_context() -> None:
     too_long = "The quick brown fox jumps over the lazy dog. " * 300
 

@@ -1,11 +1,11 @@
 ---
 id: T-002-seq2seq-real-models
 title: Verify seq2seq path against real models
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.3.0.md#translation-backend-migration
 dependencies: []
-updated_at: "2026-08-27T22:50:27Z"
+updated_at: "2026-12-12T20:59:28Z"
 ---
 
 # T-002-seq2seq-real-models Verify seq2seq path against real models
@@ -26,6 +26,11 @@ seq2seq models directly (`c1204c2`, `6e1c979`). The unit suite stubs
 
 ## Verification Notes
 
-- TODO: record verification evidence paths.
+- [Verification report](../artifacts/verify/T-002-seq2seq-real-models/20261212T205928Z/report.json)
+  records a passing real-model run for MarianMT and NLLB, the bounded-batch coverage, and a
+  mutation check of batch ordering. No loading gaps were found, so `mt.py` and
+  `model_registry.py` are unchanged. NLLB peaks at about 3.0 GB RSS on CPU.
 
 ## Implementation Notes
+
+- 2026-12-12T20:59:28Z: verification pass

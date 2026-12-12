@@ -1,6 +1,6 @@
 ---
 schema_version: 1
-updated_at: "2026-12-13T12:32:14Z"
+updated_at: "2026-12-13T12:32:52Z"
 active_spec_version: v0.3.0
 active_spec_path: specs/v0.3.0.md
 current_task: ""
@@ -8,7 +8,7 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-007-translation-fallback-validation at 2026-12-12T20:46:54Z
+last_verification_result: pass for T-002-seq2seq-real-models at 2026-12-12T20:59:28Z
 relevant_artifacts: []
 continuation_notes:
     - Retrofitted onto an existing repo at release 0.2.0; specs/v0.2.0.md records the shipped baseline, specs/v0.3.0.md is the active work spec.
@@ -34,7 +34,7 @@ continuation_notes:
 
 ## Last Verification
 
-- pass for T-007-translation-fallback-validation at 2026-12-12T20:46:54Z
+- pass for T-002-seq2seq-real-models at 2026-12-12T20:59:28Z
 
 ## Next Action
 
@@ -50,8 +50,8 @@ continuation_notes:
 
 ## Task Counts
 
-- todo: 2
+- todo: 1
 - in_progress: 0
-- completed: 5
+- completed: 6
 - blocked: 0
 - cancelled: 0
