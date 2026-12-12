@@ -198,9 +198,9 @@ def test_editorial_walkthrough(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     ("source", "bad_output"),
     [
         (f"Check the {LINK}.", "Link fehlt"),
-        (f"Check the {LINK}.", "Siehe Liste<<<PROTECTED_0>>>."),
+        (f"Check the {LINK}.", "Siehe Liste__PROTECTED_0__."),
         ("Check the locker.", "   "),
-        ("Use `ledger`.", "<<<PROTECTED_0>>> <<<PROTECTED_0>>>"),
+        ("Use `ledger`.", "__PROTECTED_0__ __PROTECTED_0_"),
     ],
 )
 def test_translate_rejects_corrupt_rerun(

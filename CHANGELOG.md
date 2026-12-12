@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `translate` stops with an error naming the model limit when a block is too long for the
   model, instead of silently dropping the end of the block. Split long blocks before
   translating.
+- `translate` keeps links, inline code, and `{placeholders}` intact. The translation models
+  used to garble the markers that stand in for them, which dropped links from the output.
 - `translate` no longer writes a translation that lost placeholders, numbers, or links. When
   no candidate passes these checks, it reports the block and exits with code 3 without
   writing output.

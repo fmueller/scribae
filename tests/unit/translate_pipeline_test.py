@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 
 import pytest
@@ -270,6 +271,16 @@ def test_postedit_fallback_rejects_mt_draft_that_failed_validation() -> None:
         _translate_with_garbled_postedit(mt, "Version 42 ships")
 
     assert excinfo.value.exit_code == 3
+
+
+def test_pipeline_restores_tokens_that_lost_their_trailing_underscores() -> None:
+    # Real Marian output drops a token's closing underscores in long lists of spans.
+    mt = RewritingMT(lambda text: re.sub(r"(PROTECTED_\d+)__", r"\1_", text))
+    pipeline = TranslationPipeline(registry=mt.registry, mt=mt, postedit=LLMPostEditor(create_agent=False))
+    cfg = TranslationConfig(source_lang="en", target_lang="de", tone=ToneProfile(), postedit_enabled=False)
+    text = "Steps " + ", ".join(f"`s{n}`" for n in range(12)) + " ran."
+
+    assert pipeline.translate(text, cfg) == text
 
 
 def test_postedit_abort_skips_strict_retry() -> None:

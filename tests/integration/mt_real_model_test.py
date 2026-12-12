@@ -14,6 +14,8 @@ import pytest
 
 from scribae.translate.model_registry import ModelRegistry, ModelSpec
 from scribae.translate.mt import MTTranslator
+from scribae.translate.pipeline import ToneProfile, TranslationConfig, TranslationPipeline
+from scribae.translate.postedit import LLMPostEditor
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("SCRIBAE_REAL_MODEL_TESTS"),
@@ -86,6 +88,52 @@ def test_translates_a_batch_with_the_real_nllb_fallback() -> None:
         "Guten Morgen, Welt.",
         "Morgen wird im Norden des Landes Regen erwartet.",
     ]
+
+
+SAMPLE_POST = """---
+title: Release notes
+---
+
+# Three lessons from 2026
+
+We shipped 12 releases in 2026 and closed 48 issues. Read the [changelog](https://example.com/changelog) for details.
+
+- The build now takes 3 minutes instead of 9.
+- Run `uv sync` before testing, then open {config} and `scribae.yaml`.
+
+Steps `a`, `b`, `c`, `d`, `e`, `f`, `g`, `h`, `i`, `j`, `k`, and `l` all ran in order."""
+
+
+@pytest.mark.parametrize("backend", ["marian_then_nllb", "nllb_only"])
+def test_pipeline_keeps_protected_spans_through_real_translation(backend: str) -> None:
+    # Machine translation alone, without the LLM post-edit that could repair a mangled token:
+    # every protected span must survive the real model. The last paragraph has twelve spans,
+    # so two-digit tokens must not collide with one-digit ones on restore.
+    registry = ModelRegistry()
+    pipeline = TranslationPipeline(
+        registry=registry,
+        mt=MTTranslator(registry, device="cpu"),
+        postedit=LLMPostEditor(create_agent=False),
+    )
+    cfg = TranslationConfig(
+        source_lang="en",
+        target_lang="de",
+        tone=ToneProfile(),
+        allow_pivot_via_en=False,
+        mt_backend=backend,
+        postedit_enabled=False,
+    )
+
+    result = pipeline.translate(SAMPLE_POST, cfg)
+
+    assert result.startswith("---\ntitle: Release notes\n---\n")
+    assert "](https://example.com/changelog)" in result
+    for span in ["`uv sync`", "{config}", "`scribae.yaml`", "`a`", "`j`", "`k`", "`l`"]:
+        assert span in result
+    for number in ["12", "2026", "48", "3", "9"]:
+        assert number in result
+    assert "PROTECTED" not in result
+    assert "Release notes" in result and "We shipped" not in result
 
 
 def test_rejects_a_block_longer_than_the_model_context() -> None:

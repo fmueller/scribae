@@ -371,7 +371,7 @@ class TranslationPipeline:
         """Return the names of the checks the candidate failed; empty when it passed."""
         checks = {
             "nonempty": bool(restored.strip()),
-            "placeholders": all(candidate_with_tokens.count(token) == 1 for token in protected.placeholders),
+            "placeholders": not protected.mismatched(candidate_with_tokens),
             "numbers": self._numbers_match(source_text, restored),
             "links": self._links_match(source_text, restored),
         }

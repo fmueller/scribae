@@ -1,6 +1,6 @@
 ---
 schema_version: 1
-updated_at: "2026-12-13T12:33:01Z"
+updated_at: "2026-12-13T12:33:26Z"
 active_spec_version: v0.3.0
 active_spec_path: specs/v0.3.0.md
 current_task: ""
@@ -8,7 +8,7 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-003-release-0-3-0 at 2026-12-12T21:02:38Z
+last_verification_result: pass for T-008-mt-safe-placeholders at 2026-12-12T22:52:35Z
 relevant_artifacts: []
 continuation_notes:
     - Retrofitted onto an existing repo at release 0.2.0; specs/v0.2.0.md records the shipped baseline, specs/v0.3.0.md is the active work spec.
@@ -34,7 +34,7 @@ continuation_notes:
 
 ## Last Verification
 
-- pass for T-003-release-0-3-0 at 2026-12-12T21:02:38Z
+- pass for T-008-mt-safe-placeholders at 2026-12-12T22:52:35Z
 
 ## Next Action
 
@@ -52,6 +52,6 @@ continuation_notes:
 
 - todo: 0
 - in_progress: 0
-- completed: 7
+- completed: 8
 - blocked: 0
 - cancelled: 0

@@ -24,10 +24,24 @@ class ProtectedText:
     placeholders: dict[str, str]
 
     def restore(self, translated: str) -> str:
-        restored = translated
-        for token, original in self.placeholders.items():
-            restored = restored.replace(token, original)
-        return restored
+        def _original(match: re.Match[str]) -> str:
+            return self.placeholders.get(_token(int(match.group(1))), match.group(0))
+
+        return _TOKEN_PATTERN.sub(_original, translated)
+
+    def mismatched(self, translated: str) -> list[str]:
+        """Return the tokens that do not appear exactly once in `translated`."""
+        found = [_token(int(match.group(1))) for match in _TOKEN_PATTERN.finditer(translated)]
+        return [token for token in self.placeholders if found.count(token) != 1]
+
+
+def _token(index: int) -> str:
+    return f"__PROTECTED_{index}__"
+
+
+# MT models keep the PROTECTED_<n> core of a token but may add or drop the underscores around
+# it, so tokens are matched by their core; the full number is captured, so 1 never matches 10.
+_TOKEN_PATTERN = re.compile(r"_*PROTECTED_(\d+)_*")
 
 
 class MarkdownSegmenter:
@@ -118,7 +132,9 @@ class MarkdownSegmenter:
         pattern = re.compile("|".join(f"({p})" for p in patterns), flags=re.IGNORECASE)
 
         def _replace(match: re.Match[str]) -> str:
-            token = f"<<<PROTECTED_{len(placeholders)}>>>"
+            # MT models split angle brackets into separate tokens and rewrite them; a word with
+            # underscores passes through nearly unchanged (see _TOKEN_PATTERN).
+            token = _token(len(placeholders))
             placeholders[token] = match.group(0)
             return token
 
