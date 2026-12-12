@@ -16,6 +16,12 @@ DebugCallback = Callable[[dict[str, Any]], None] | None
 logger = logging.getLogger(__name__)
 
 
+class TranslationValidationError(Exception):
+    """Raised when no candidate translation of a block passes validation."""
+
+    exit_code = 3
+
+
 @dataclass
 class ToneProfile:
     register: str = "neutral"
@@ -191,7 +197,7 @@ class TranslationPipeline:
             total_blocks=total_blocks,
             block_kind=block.kind,
         )
-        mt_valid = self._validate_stage(
+        mt_failed = self._validate_stage(
             block.text,
             mt_output,
             mt_restored,
@@ -199,7 +205,7 @@ class TranslationPipeline:
             stage="mt",
             block_index=block_index,
         )
-        if not mt_valid:
+        if mt_failed:
             self._report_block(
                 block_index,
                 "MT validation failed, retrying with expanded patterns...",
@@ -216,15 +222,14 @@ class TranslationPipeline:
                 backend=cfg.mt_backend,
             )
             mt_restored = protected.restore(mt_output)
-            if not self._validate_stage(
+            mt_failed = self._validate_stage(
                 block.text,
                 mt_output,
                 mt_restored,
                 protected,
                 stage="mt_retry",
                 block_index=block_index,
-            ):
-                raise RuntimeError(f"MT validation failed for block {block_index + 1} after retry.")
+            )
 
         candidate_tokens = mt_output
         if cfg.postedit_enabled:
@@ -245,10 +250,14 @@ class TranslationPipeline:
             total_blocks=total_blocks,
             block_kind=block.kind,
         )
-        postedit_ok = self._validate_stage(
+        final_failed = self._validate_stage(
             block.text, candidate_tokens, final_text, protected, stage="postedit", block_index=block_index
         )
-        if not postedit_ok:
+        if final_failed:
+            if mt_failed:
+                raise TranslationValidationError(
+                    f"Translation of block {block_index + 1} failed validation: {', '.join(mt_failed)}"
+                )
             self._report_block(
                 block_index,
                 "Validation failed, falling back to MT output",
@@ -358,15 +367,16 @@ class TranslationPipeline:
         *,
         stage: str,
         block_index: int,
-    ) -> bool:
+    ) -> list[str]:
+        """Return the names of the checks the candidate failed; empty when it passed."""
         checks = {
             "nonempty": bool(restored.strip()),
-            "placeholders_ok": all(candidate_with_tokens.count(token) == 1 for token in protected.placeholders),
-            "numbers_ok": self._numbers_match(source_text, restored),
-            "urls_ok": self._links_match(source_text, restored),
+            "placeholders": all(candidate_with_tokens.count(token) == 1 for token in protected.placeholders),
+            "numbers": self._numbers_match(source_text, restored),
+            "links": self._links_match(source_text, restored),
         }
         self._debug(stage=stage, block_index=block_index, **checks, restored=restored, candidate=candidate_with_tokens)
-        return all(checks.values())
+        return [name for name, ok in checks.items() if not ok]
 
     def _numbers_match(self, source_text: str, translated: str) -> bool:
         return sorted(self.segmenter.extract_numbers(source_text)) == sorted(self.segmenter.extract_numbers(translated))

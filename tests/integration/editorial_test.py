@@ -216,7 +216,7 @@ def test_translate_rejects_corrupt_rerun(
     result = CliRunner().invoke(
         app, ["translate", "--src", "en", "--tgt", "de", "--no-postedit", "--in", "draft.md", "--out", "draft.de.md"]
     )
-    assert result.exit_code == 4, result.output
-    assert "validation failed" in result.stderr
+    assert result.exit_code == 3, result.output
+    assert "failed validation" in result.stderr
     assert "Wrote translation" not in result.output
     assert out.read_text() == "Handgeprüfte Fassung"

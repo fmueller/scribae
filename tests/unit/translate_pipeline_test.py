@@ -1,11 +1,18 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 
 from scribae.translate.markdown_segmenter import MarkdownSegmenter, ProtectedText
 from scribae.translate.model_registry import ModelRegistry, ModelSpec
 from scribae.translate.mt import MTTranslator
-from scribae.translate.pipeline import ToneProfile, TranslationConfig, TranslationPipeline
+from scribae.translate.pipeline import (
+    ToneProfile,
+    TranslationConfig,
+    TranslationPipeline,
+    TranslationValidationError,
+)
 from scribae.translate.postedit import LLMPostEditor, PostEditAborted, PostEditValidationError
 from tests.mt_fakes import FakeTokenizer, StubMTTranslator
 
@@ -191,6 +198,78 @@ def test_postedit_fallback_returns_mt_draft_when_validation_fails() -> None:
 
     result = pipeline.translate("Simple text", cfg)
     assert result.endswith("::mt")
+
+
+class GarblingPostEditor(LLMPostEditor):
+    """Returns output that drops every placeholder and number, so it always fails validation."""
+
+    def __init__(self) -> None:
+        super().__init__(create_agent=False)
+
+    def post_edit(
+        self,
+        source_text: str,
+        mt_draft: str,
+        cfg: TranslationConfig,
+        protected: ProtectedText,
+        *,
+        strict: bool = False,
+    ) -> str:
+        return "kaputt"
+
+
+class RewritingMT(MTTranslator):
+    def __init__(self, rewrite: Callable[[str], str]) -> None:
+        super().__init__(registry=ModelRegistry(specs=[]))
+        self.rewrite = rewrite
+
+    def translate_block(
+        self,
+        text: str,
+        src_lang: str,
+        tgt_lang: str,
+        *,
+        allow_pivot: bool = True,
+        backend: str = "marian_then_nllb",
+    ) -> str:
+        return self.rewrite(text)
+
+    def translate_blocks(
+        self,
+        texts: list[str],
+        src_lang: str,
+        tgt_lang: str,
+        *,
+        allow_pivot: bool = True,
+        backend: str = "marian_then_nllb",
+    ) -> list[str]:
+        return [self.rewrite(text) for text in texts]
+
+
+def _translate_with_garbled_postedit(mt: MTTranslator, text: str) -> str:
+    pipeline = TranslationPipeline(
+        registry=mt.registry, mt=mt, postedit=GarblingPostEditor(), segmenter=MarkdownSegmenter()
+    )
+    cfg = TranslationConfig(source_lang="en", target_lang="de", tone=ToneProfile())
+    return pipeline.translate(text, cfg)
+
+
+def test_postedit_fallback_uses_mt_draft_that_passed_on_retry() -> None:
+    # The first MT pass drops the bare number; the retry protects numbers, so the draft passes.
+    mt = RewritingMT(lambda text: text.replace("42", ""))
+
+    result = _translate_with_garbled_postedit(mt, "Version 42 ships")
+
+    assert result == "Version 42 ships"
+
+
+def test_postedit_fallback_rejects_mt_draft_that_failed_validation() -> None:
+    mt = RewritingMT(lambda text: "kaputt")
+
+    with pytest.raises(TranslationValidationError, match=r"block 1.*numbers") as excinfo:
+        _translate_with_garbled_postedit(mt, "Version 42 ships")
+
+    assert excinfo.value.exit_code == 3
 
 
 def test_postedit_abort_skips_strict_retry() -> None:

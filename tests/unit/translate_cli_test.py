@@ -12,6 +12,7 @@ from scribae import project as project_module
 from scribae.main import app
 from scribae.translate import TranslationConfig
 from scribae.translate.markdown_segmenter import TextBlock
+from scribae.translate.pipeline import TranslationValidationError
 from tests.conftest import strip_ansi
 
 runner = CliRunner()
@@ -637,3 +638,28 @@ def test_translate_postedit_seed_and_top_p_optional(
     postedit_kwargs = stub_translation_components["postedit_kwargs"]
     assert postedit_kwargs.get("seed") is None
     assert postedit_kwargs.get("top_p") is None
+
+
+def test_translate_validation_failure_exits_without_writing_output(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    input_markdown: Path,
+) -> None:
+    class FailingPipeline:
+        def __init__(self, **kwargs: object) -> None:
+            pass
+
+        def translate(self, text: str, cfg: Any) -> str:
+            raise TranslationValidationError("Translation of block 1 failed validation: numbers")
+
+    monkeypatch.setattr("scribae.translate_cli.TranslationPipeline", FailingPipeline)
+    output_path = tmp_path / "translated.md"
+
+    result = runner.invoke(
+        app,
+        ["translate", "--src", "en", "--tgt", "de", "--in", str(input_markdown), "--out", str(output_path)],
+    )
+
+    assert result.exit_code == 3
+    assert "block 1 failed validation: numbers" in strip_ansi(result.output)
+    assert not output_path.exists()

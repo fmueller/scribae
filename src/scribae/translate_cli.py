@@ -25,6 +25,7 @@ from scribae.translate import (
     TranslationConfig,
     TranslationPipeline,
 )
+from scribae.translate.pipeline import TranslationValidationError
 from scribae.translate.postedit import PostEditAborted
 
 translate_app = typer.Typer()
@@ -339,6 +340,9 @@ def translate(
 
     try:
         translated = pipeline.translate(text, cfg)
+    except TranslationValidationError as exc:
+        typer.secho(str(exc), err=True, fg=typer.colors.RED)
+        raise typer.Exit(exc.exit_code) from exc
     except RuntimeError as exc:
         typer.secho(str(exc), err=True, fg=typer.colors.RED)
         raise typer.Exit(4) from exc
