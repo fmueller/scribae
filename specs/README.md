@@ -9,3 +9,4 @@ This repository uses versioned specs under `specs/`.
 
 1. `specs/v0.2.0.md`
 2. `specs/v0.3.0.md`
+3. `specs/v0.4.0.md`
