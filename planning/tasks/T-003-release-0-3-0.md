@@ -1,13 +1,13 @@
 ---
 id: T-003-release-0-3-0
 title: Reconcile changelog and version for 0.3.0
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.3.0.md#release-hygiene
 dependencies:
     - T-001-translation-boundaries
     - T-002-seq2seq-real-models
-updated_at: "2026-08-27T22:50:27Z"
+updated_at: "2026-12-12T21:02:38Z"
 ---
 
 # T-003-release-0-3-0 Reconcile changelog and version for 0.3.0
@@ -29,6 +29,10 @@ python-frontmatter 1.3). `pyproject.toml` still reads `0.2.0`.
 
 ## Verification Notes
 
-- TODO: record verification evidence paths.
+- [Verification report](../artifacts/verify/T-003-release-0-3-0/20261212T210238Z/report.json)
+  records the changelog source range, version and lockfile checks, doc updates, and passing
+  checks. The release is prepared, not tagged, published, or pushed.
 
 ## Implementation Notes
+
+- 2026-12-12T21:02:38Z: verification pass

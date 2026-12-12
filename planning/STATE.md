@@ -1,6 +1,6 @@
 ---
 schema_version: 1
-updated_at: "2026-12-13T12:32:52Z"
+updated_at: "2026-12-13T12:33:01Z"
 active_spec_version: v0.3.0
 active_spec_path: specs/v0.3.0.md
 current_task: ""
@@ -8,7 +8,7 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-002-seq2seq-real-models at 2026-12-12T20:59:28Z
+last_verification_result: pass for T-003-release-0-3-0 at 2026-12-12T21:02:38Z
 relevant_artifacts: []
 continuation_notes:
     - Retrofitted onto an existing repo at release 0.2.0; specs/v0.2.0.md records the shipped baseline, specs/v0.3.0.md is the active work spec.
@@ -34,7 +34,7 @@ continuation_notes:
 
 ## Last Verification
 
-- pass for T-002-seq2seq-real-models at 2026-12-12T20:59:28Z
+- pass for T-003-release-0-3-0 at 2026-12-12T21:02:38Z
 
 ## Next Action
 
@@ -50,8 +50,8 @@ continuation_notes:
 
 ## Task Counts
 
-- todo: 1
+- todo: 0
 - in_progress: 0
-- completed: 6
+- completed: 7
 - blocked: 0
 - cancelled: 0

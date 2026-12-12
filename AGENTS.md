@@ -6,7 +6,7 @@ This file provides guidance for AI agents working with this codebase.
 
 Scribae is a CLI tool that transforms local Markdown notes into structured SEO content packages. It implements a human-in-the-loop workflow using LLMs via OpenAI-compatible APIs (defaults to local Ollama).
 
-**Core workflow:** `idea` → `brief` → `write` → `meta` → `translate`
+**Core workflow:** `idea` → `brief` → `write` → `feedback` → `refine` → `meta` → `translate`
 
 ## Build & Development Commands
 
@@ -43,10 +43,16 @@ src/scribae/
 ├── io_utils.py          # Note loading & frontmatter parsing (NoteDetails)
 ├── language.py          # Language detection & validation
 ├── snippets.py          # Keyword-based text extraction
+├── cli_output.py        # Quiet-aware CLI output helpers
+├── common.py            # Shared helpers (slugify, reporting)
+├── logging_config.py    # Central `scribae` logger setup
 │
+├── init_cli.py          # CLI wrapper for init command (scribae.yaml questionnaire)
 ├── idea_cli.py          # CLI wrapper for idea command
 ├── brief_cli.py         # CLI wrapper for brief command
 ├── write_cli.py         # CLI wrapper for write command
+├── feedback_cli.py      # CLI wrapper for feedback command
+├── refine_cli.py        # CLI wrapper for refine command
 ├── meta_cli.py          # CLI wrapper for meta command
 ├── translate_cli.py     # CLI wrapper for translate command
 ├── version_cli.py       # CLI wrapper for version command
@@ -54,12 +60,17 @@ src/scribae/
 ├── idea.py              # Idea generation business logic
 ├── brief.py             # Briefing business logic
 ├── write.py             # Article writing business logic
+├── feedback.py          # Draft review business logic
+├── refine.py            # Draft refinement business logic
 ├── meta.py              # Meta/SEO generation business logic
 │
 ├── prompts/             # Deterministic prompt templates & builders
 │   ├── idea.py          # Idea prompt construction
 │   ├── brief.py         # Brief prompt construction
 │   ├── write.py         # Write prompt construction
+│   ├── feedback.py      # Feedback prompt construction
+│   ├── feedback_categories.py # Feedback focus categories
+│   ├── refine.py        # Refine prompt construction
 │   └── meta.py          # Meta prompt construction
 │
 └── translate/           # MT + LLM post-edit pipeline

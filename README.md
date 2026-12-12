@@ -144,7 +144,8 @@ You can also use `OPENAI_API_BASE` as an alternative to `OPENAI_BASE_URL`.
 
 ### Project files
 
-Create a `scribae.yaml` in your project directory to set defaults:
+Create a `scribae.yaml` in your project directory to set defaults, or run `scribae init` to
+answer a short questionnaire that writes one:
 
 ```yaml
 site_name: My Blog
@@ -254,6 +255,11 @@ Options:
 - `--postedit` / `--no-postedit` — Toggle LLM cleanup pass
 - `--allow-pivot` — Enable English pivoting for unsupported language pairs
 - `--debug` — Write detailed translation report
+
+Each translated block must keep its placeholders, numbers, and links. If neither the
+post-edited text nor the machine translation does, `translate` names the block and exits with
+code 3 without writing output. A block longer than the model's context stops the run with an
+error; split it before translating.
 
 #### Supported language pairs
 

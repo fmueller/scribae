@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.3.0 - 2026-12-12
+
+### Changed
+
+- `translate` loads translation models directly and now requires `transformers` 5.5 or newer.
+  Scribae 0.2.0 failed at runtime on `transformers` 5, which removed the translation pipeline
+  it relied on.
+- `translate` processes blocks in batches of 8, so memory use no longer grows with document
+  length.
+- `feedback` removes emoji with the `emoji` library, a new dependency.
+- Package metadata lists only the supported Python versions, 3.10 to 3.13.
+
+### Fixed
+
+- `translate` stops with an error naming the model limit when a block is too long for the
+  model, instead of silently dropping the end of the block. Split long blocks before
+  translating.
+- `translate` no longer writes a translation that lost placeholders, numbers, or links. When
+  no candidate passes these checks, it reports the block and exits with code 3 without
+  writing output.
+- Notes whose front matter `title` is a number, list, or blank now take their title from
+  `name` or the file name.
+- `--quiet` takes effect again with typer 0.27 and newer.
+- Scribae no longer changes the process's `OPENAI_*` environment variables while setting up a
+  model.
+- Building from source no longer fails with "Cannot import packaging.licenses".
+
 ## 0.2.0 - 2026-02-18
 
 ### Added
