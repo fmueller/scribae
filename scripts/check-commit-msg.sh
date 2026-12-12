@@ -1,46 +1,73 @@
 #!/usr/bin/env bash
+# Enforce Conventional Commit subjects, descriptive bodies, short Taskrail keys,
+# and the repository's no-automated-attribution policy.
 set -euo pipefail
 
-message_file="${1:?usage: check-commit-msg.sh MESSAGE_FILE}"
-subject="$(sed -n '1p' "$message_file" | tr -d '\r')"
+msg_file="${1:-}"
+if [ -z "$msg_file" ] || [ ! -f "$msg_file" ]; then
+  echo "check-commit-msg: missing commit message file argument" >&2
+  exit 1
+fi
+
+subject="$(grep -vE '^[[:space:]]*#' "$msg_file" | sed '/^[[:space:]]*$/d' | head -n 1)"
+require_body=true
 
 case "$subject" in
-    Merge\ * | Revert\ * | fixup!\ * | squash!\ *) exit 0 ;;
+  "Merge "* | "Revert "* | "fixup! "* | "squash! "*)
+    require_body=false
+    ;;
+  *)
+    if ! printf '%s' "$subject" | grep -qE '^(feat|fix|refactor|docs|test|chore|build|perf|ci)(\([a-z0-9._-]+\))?!?: .+'; then
+      echo "check-commit-msg: subject must be a Conventional Commit:" >&2
+      echo "  <type>: <description>" >&2
+      echo "  types: feat fix refactor docs test chore build perf ci" >&2
+      echo "got: ${subject:-<empty>}" >&2
+      exit 1
+    fi
+    if printf '%s' "$subject" | grep -qE 'T-[0-9]+' \
+      && ! printf '%s' "$subject" | grep -qE '\(T-[0-9]+\)$'; then
+      echo "check-commit-msg: task references must use a short-key subject suffix:" >&2
+      echo "  feat: add repository scope (T-001)" >&2
+      exit 1
+    fi
+    subject_without_task_suffix="$(printf '%s' "$subject" | sed -E 's/ \(T-[0-9]+\)$//')"
+    if printf '%s' "$subject_without_task_suffix" | grep -qE 'T-[0-9]+'; then
+      echo "check-commit-msg: task references must use a short-key subject suffix:" >&2
+      echo "  feat: add repository scope (T-001)" >&2
+      exit 1
+    fi
+    ;;
 esac
 
-if ((${#subject} > 72)); then
-    printf 'commit subject must be at most 72 characters\n' >&2
+if [[ "$require_body" == true ]]; then
+  if ! awk '
+    /^[[:space:]]*#/ { next }
+    !subject && /^[[:space:]]*$/ { next }
+    !subject { subject = 1; next }
+    !separator && /^[[:space:]]*$/ { separator = 1; next }
+    !separator { invalid = 1; next }
+    !/^[[:space:]]*$/ { body = 1 }
+    END { exit !(separator && body && !invalid) }
+  ' "$msg_file"; then
+    echo "check-commit-msg: add a descriptive body after the subject" >&2
     exit 1
+  fi
+
+  if ! awk '
+    /^[[:space:]]*#/ { next }
+    !subject && /^[[:space:]]*$/ { next }
+    !subject { subject = 1; next }
+    !separator && /^[[:space:]]*$/ { separator = 1; next }
+    separator && length($0) > 72 { exit 1 }
+  ' "$msg_file"; then
+    echo "check-commit-msg: wrap body lines at 72 characters" >&2
+    exit 1
+  fi
 fi
 
-if [[ ! "$subject" =~ ^(feat|fix|refactor|docs|test|chore|build|perf|ci)(\([a-z0-9._-]+\))?\!?:\ .+ ]]; then
-    printf 'commit subject must use Conventional Commit format\n' >&2
-    exit 1
-fi
-
-if [[ -n "$(sed -n '2p' "$message_file" | tr -d '\r')" ]] || \
-    ! tail -n +3 "$message_file" | grep -q '[^[:space:]]'; then
-    printf 'commit message must include a blank-line-separated descriptive body\n' >&2
-    exit 1
-fi
-
-if tail -n +3 "$message_file" | awk 'length($0) > 72 { exit 1 }'; then
-    :
-else
-    printf 'commit body lines must be at most 72 characters\n' >&2
-    exit 1
-fi
-
-if grep -Eiq \
-    '(co-authored-by|assisted-by|generated-by):.*(amp|agent|claude|codex|copilot|chatgpt|cursor)|generated (with|by).*(amp|agent|claude|codex|copilot|chatgpt|cursor)' \
-    "$message_file"; then
-    printf 'commit message must not contain automated-agent attribution\n' >&2
-    exit 1
-fi
-
-if grep -Eiq \
-    'T-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(session|thread)[-_ ]?id:' \
-    "$message_file"; then
-    printf 'commit message must not contain session or thread IDs\n' >&2
-    exit 1
+# The attribution policy lives in one script, so the pre-push scan refuses
+# exactly what this hook refuses.
+if ! bash "$(dirname "${BASH_SOURCE[0]}")/check-attribution.sh" "$msg_file"; then
+  echo "check-commit-msg: remove automated-attribution lines" >&2
+  exit 1
 fi

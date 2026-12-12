@@ -120,6 +120,15 @@ Do not hand-edit `planning/STATE.md`; go through the CLI. New work needs a task
 
 Follow Conventional Commits: `fix:`, `feat:`, `chore:`, etc. Keep subjects under 72 characters.
 
+- Include a descriptive body after a blank line and wrap body lines at 72 characters.
+- Suffix tracked-task subjects with the short key, for example `fix: reject invalid drafts (T-006)`.
+- Never add attribution trailers: no co-authorship line, no agent session or thread trailer,
+  and no session link. Commit under the maintainer's git identity, not an agent's.
+- `.pre-commit-config.yaml` and `scripts/check-*.sh` enforce this policy (shared with
+  merge-carlo) in the `pre-commit`, `commit-msg`, and `pre-push` stages. Each guard has a
+  `*-test.sh` suite that runs when the guard changes. Install all three hook types with
+  `uv run pre-commit install` before your first commit.
+
 ## LLM Configuration
 
 Environment variables:

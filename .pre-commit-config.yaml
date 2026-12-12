@@ -1,3 +1,5 @@
+default_install_hook_types: [ pre-commit, commit-msg, pre-push ]
+
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.9.2
@@ -14,17 +16,50 @@ repos:
         language: system
         types: [ python ]
         pass_filenames: false
-      - id: commit-message-policy-test
-        name: commit message policy tests
+      # The commit policy scripts match merge-carlo's. Identity is checked on
+      # every commit: an agent runner's git config has no staged file to key off.
+      - id: author-identity
+        name: author identity
+        entry: bash scripts/check-author.sh
+        language: system
+        always_run: true
+        pass_filenames: false
+      # Each guard script carries its own suite; editing a guard runs it.
+      - id: commit-message-checker
+        name: commit message checker tests
         entry: bash scripts/check-commit-msg-test.sh
         language: system
-        files: ^scripts/check-commit-msg(-test)?\.sh$
+        files: ^(\.pre-commit-config\.yaml|scripts/check-(commit-msg|attribution)(-test)?\.sh)$
+        pass_filenames: false
+      - id: push-message-checker
+        name: push message checker tests
+        entry: bash scripts/check-push-messages-test.sh
+        language: system
+        files: ^(\.pre-commit-config\.yaml|scripts/check-(push-messages|attribution|author)(-test)?\.sh)$
+        pass_filenames: false
+      - id: author-checker
+        name: author checker tests
+        entry: bash scripts/check-author-test.sh
+        language: system
+        files: ^(\.pre-commit-config\.yaml|scripts/check-author(-test)?\.sh)$
         pass_filenames: false
       - id: commit-message-policy
         name: commit message policy
         entry: bash scripts/check-commit-msg.sh
         language: system
         stages: [ commit-msg ]
+      # pre-commit consumes git's pre-push stdin and exposes the range as
+      # PRE_COMMIT_FROM_REF/TO_REF; a new branch arrives without a FROM_REF.
+      - id: push-message-policy
+        name: push message policy
+        entry: >-
+          bash -c 'if [ -n "${PRE_COMMIT_FROM_REF:-}" ];
+          then exec bash scripts/check-push-messages.sh "$PRE_COMMIT_FROM_REF..$PRE_COMMIT_TO_REF";
+          else exec bash scripts/check-push-messages.sh "${PRE_COMMIT_TO_REF:-HEAD}"; fi'
+        language: system
+        always_run: true
+        pass_filenames: false
+        stages: [ pre-push ]
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0

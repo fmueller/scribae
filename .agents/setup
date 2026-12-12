@@ -55,9 +55,9 @@ run_step "installing locked Python dependencies" uv sync --locked --all-extras -
 
 # A global hooksPath prevents pre-commit from installing repository-owned hooks.
 git config --local --unset-all core.hooksPath 2>/dev/null || true
-run_step "installing pre-commit and commit-msg hooks" \
+run_step "installing pre-commit, commit-msg, and pre-push hooks" \
     env GIT_CONFIG_GLOBAL=/dev/null uv run pre-commit install --install-hooks \
-        --hook-type pre-commit --hook-type commit-msg
+        --hook-type pre-commit --hook-type commit-msg --hook-type pre-push
 git config --local core.hooksPath .git/hooks
 
 printf 'scribae setup complete\n'
