@@ -5,34 +5,50 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 0.3.0 - 2026-12-12
+## 0.3.0 - 2026-12-13
 
-### Changed
-
-- `translate` loads translation models directly and now requires `transformers` 5.5 or newer.
-  Scribae 0.2.0 failed at runtime on `transformers` 5, which removed the translation pipeline
-  it relied on.
-- `translate` processes blocks in batches of 8, so memory use no longer grows with document
-  length.
-- `feedback` removes emoji with the `emoji` library, a new dependency.
-- Package metadata lists only the supported Python versions, 3.10 to 3.13.
+A maintenance release that makes `translate` work again and stops Scribae from overwriting
+your edits. If you use `translate`, upgrade: with current dependencies, 0.2.0 crashes as
+soon as it starts translating. If you run `meta` or `refine` on drafts you have edited,
+upgrade too: 0.2.0 could replace parts of them.
 
 ### Fixed
 
-- `translate` stops with an error naming the model limit when a block is too long for the
-  model, instead of silently dropping the end of the block. Split long blocks before
-  translating.
-- `translate` keeps links, inline code, and `{placeholders}` intact. The translation models
-  used to garble the markers that stand in for them, which dropped links from the output.
-- `translate` no longer writes a translation that lost placeholders, numbers, or links. When
-  no candidate passes these checks, it reports the block and exits with code 3 without
-  writing output.
-- Notes whose front matter `title` is a number, list, or blank now take their title from
-  `name` or the file name.
-- `--quiet` takes effect again with typer 0.27 and newer.
-- Scribae no longer changes the process's `OPENAI_*` environment variables while setting up a
-  model.
-- Building from source no longer fails with "Cannot import packaging.licenses".
+- `translate` works again. Newer versions of the Hugging Face library it depends on removed
+  a feature 0.2.0 relied on, so translation crashed on fresh installs.
+- `translate` keeps links, inline code, and `{placeholders}` exactly as they were. Before,
+  links could disappear from the translated text.
+- `translate` no longer writes a broken translation without telling you. If a paragraph
+  loses a link, number, or placeholder and Scribae cannot repair it, the command names the
+  paragraph, writes nothing, and exits with code 3.
+- `translate` no longer cuts off the end of a very long paragraph without telling you. It
+  stops with an error instead; split the paragraph and run it again.
+- `translate` uses a steady amount of memory, so long documents no longer risk running out
+  of memory.
+- `meta --format frontmatter --out draft.md` updates the draft's front matter and keeps the
+  article. Before, it replaced the whole draft with the metadata. `--format json` or `both`
+  now refuses to write over the draft.
+- `refine --section` changes only the sections you ask for. The other sections, including
+  headings you edited by hand, stay exactly as they were, and nested lists and indented code
+  keep their indentation.
+- `write`, `refine`, and `translate` no longer mistake a `#` line inside a code block for a
+  heading, and leave code blocks of every fence style untouched.
+- `translate` keeps relative links such as `[form](./seeds.md)` and front matter closed with
+  more than three dashes.
+- `--quiet` silences output again.
+- A note whose front matter `title` is a number, list, or empty now gets its title from
+  `name` or from the file name.
+
+### Changed
+
+- Scribae supports Python 3.10 to 3.13.
+
+### Upgrade notes
+
+- If a script calls `scribae translate`, treat exit code 3 as "translation rejected, no file
+  written" and exit code 4 as a model error, such as a paragraph too long for the model.
+- Translation now requires `transformers` 5.5 or newer. Installing the `translation` extra
+  takes care of this.
 
 ## 0.2.0 - 2026-02-18
 

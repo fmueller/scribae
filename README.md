@@ -20,7 +20,7 @@ and LLMs via OpenAI-compatible APIs.
 
 ## Installation
 
-Run Scribae without installing it:
+Scribae needs Python 3.10 to 3.13. Run it without installing it:
 
 ```bash
 uvx scribae --help
@@ -57,14 +57,20 @@ pip install scribae
 Translation uses PyTorch and Hugging Face Transformers. Install with the translation extra:
 
 ```bash
-pip install scribae[translation]
+pip install "scribae[translation]"
 ```
 
-Prefer a CPU-only PyTorch wheel with pipx:
+To get the much smaller CPU-only PyTorch build (about 200 MB instead of 2 GB), add the PyTorch
+CPU index next to PyPI:
 
 ```bash
-pipx install "scribae[translation]" --pip-args="--index-url https://download.pytorch.org/whl/cpu"
+pipx install "scribae[translation]" --pip-args="--extra-index-url https://download.pytorch.org/whl/cpu"
 ```
+
+Translation runs locally on your CPU. The first run downloads the translation models from
+Hugging Face: about 300 MB for a direct language pair such as English to German, and about
+2.4 GB for the NLLB fallback, which also needs about 3 GB of RAM. Run
+`scribae translate --src en --tgt de --prefetch-only` to download them ahead of time.
 
 ## Prerequisites
 
@@ -258,8 +264,8 @@ Options:
 
 Each translated block must keep its placeholders, numbers, and links. If neither the
 post-edited text nor the machine translation does, `translate` names the block and exits with
-code 3 without writing output. A block longer than the model's context stops the run with an
-error; split it before translating.
+code 3 without writing output. A block longer than the model's context stops the run with exit
+code 4; split it before translating.
 
 #### Supported language pairs
 
@@ -279,7 +285,11 @@ The `--all-extras` flag is required for development as it installs PyTorch, whic
 git clone https://github.com/fmueller/scribae.git
 cd scribae
 uv sync --locked --all-extras --dev
+uv run pre-commit install
 ```
+
+The pre-commit hooks check formatting, types, and commit messages (Conventional Commits with a
+descriptive body, no automated-attribution trailers) and run again before each push.
 
 PyTorch resolves to the CPU-only build (~200MB vs ~2GB) by default, via the
 `pytorch-cpu` index pinned in `[tool.uv.sources]`. For a CUDA build, override
@@ -297,6 +307,13 @@ uv run scribae --help
 uv run ruff check   # Lint
 uv run mypy         # Type check
 uv run pytest       # Run tests
+```
+
+The unit tests replace the translation models with test doubles. To run the translation
+tests against the real models, which downloads about 3 GB of weights the first time:
+
+```bash
+SCRIBAE_REAL_MODEL_TESTS=1 uv run pytest tests/integration/mt_real_model_test.py
 ```
 
 ### Offline editorial walkthrough
